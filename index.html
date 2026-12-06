@@ -192,7 +192,24 @@ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay'),startBtn=document.getElementById('start'),shell=document.querySelector('.shell'),fullscreenButton=document.getElementById('fullscreenButton');
 const ui={kills:document.getElementById('kills'),health:document.getElementById('health'),ammo:document.getElementById('ammo')};
 const touchControls=document.getElementById('touchControls');
+const gamebox=document.querySelector('.gamebox');
 const W=canvas.width,H=canvas.height;
+function fitGameCanvas(){
+ if(!shell.classList.contains('game-active')&&!shell.matches(':fullscreen'))return;
+ const scale=Math.min(gamebox.clientWidth/W,gamebox.clientHeight/H);
+ if(!Number.isFinite(scale)||scale<=0)return;
+ canvas.style.width=`${W*scale}px`;
+ canvas.style.height=`${H*scale}px`;
+ const boxRect=gamebox.getBoundingClientRect(),canvasRect=canvas.getBoundingClientRect();
+ touchControls.style.left=`${canvasRect.left-boxRect.left-gamebox.clientLeft}px`;
+ touchControls.style.top=`${canvasRect.top-boxRect.top-gamebox.clientTop}px`;
+ touchControls.style.right='auto';
+ touchControls.style.bottom='auto';
+ touchControls.style.width=`${canvasRect.width}px`;
+ touchControls.style.height=`${canvasRect.height}px`;
+}
+window.addEventListener('resize',fitGameCanvas);
+document.addEventListener('fullscreenchange',fitGameCanvas);
 const MAG_SIZE=45,MAX_RESERVE=240;
 const MATCH_TARGET=20;
 const DEFAULT_CONTROLS={up:'w',down:'s',left:'a',right:'d',reload:'r',ammo:'f',air:'e'};
@@ -1018,6 +1035,7 @@ function start(mode='arena',fromNetwork=false){
  startBtn.disabled=false;
  if(mode==='arena'&&online&&net.isHost&&!fromNetwork){sendNet({type:'start',matchId:net.matchId});setMatchStatus('playing')}
  document.body.classList.add('game-active');shell.classList.add('game-active');
+ fitGameCanvas();
  gameMode=mode;reset();
  if(mode==='arena'&&net.channel)net.resultSaved=false;
  if(!net.channel)net.remote={};
