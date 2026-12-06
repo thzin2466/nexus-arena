@@ -49,6 +49,24 @@
   .controls span{background:#111c2d;border:1px solid #263954;border-radius:7px;padding:8px 10px}
   .bottom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;color:#7e96b5;font-size:12px}
   .red{color:#ff626c}.blue{color:#4cbaff}
+  .touch-controls{display:none}
+  .touch-controls button{-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none}
+  .overlay{z-index:20}
+  @media(pointer:coarse),(max-width:600px){
+    .touch-controls{display:none;position:absolute;inset:0;z-index:10;pointer-events:none}
+    body.game-active .touch-controls.visible{display:block}
+    .dpad{position:absolute;left:12px;bottom:12px;width:168px;height:168px;pointer-events:none}
+    .dpad button{position:absolute;width:54px;height:54px;padding:0;border-radius:14px;background:#10243add;border:1px solid #5a86a8;color:#dcefff;font-size:22px;pointer-events:auto;box-shadow:0 4px 14px #0008}
+    .dpad button:active,.dpad button.active{background:#237fa7;border-color:#85d8ff;transform:scale(.94)}
+    .dpad .up{left:57px;top:0}.dpad .down{left:57px;bottom:0}.dpad .left{left:0;top:57px}.dpad .right{right:0;top:57px}
+    .action-pad{position:absolute;right:12px;bottom:12px;width:190px;height:190px;pointer-events:none}
+    .action-pad button{position:absolute;padding:0;border-radius:50%;pointer-events:auto;box-shadow:0 4px 14px #0008;font-size:12px}
+    .action-pad button:active,.action-pad button.active{filter:brightness(1.35);transform:scale(.94)}
+    .action-pad .shoot{right:0;bottom:0;width:82px;height:82px;background:#b52f38;border:2px solid #ff8088;font-size:15px}
+    .action-pad .reload{right:88px;bottom:10px;width:58px;height:58px;background:#1a4a62;border:1px solid #75cae9}
+    .action-pad .ammo{right:16px;bottom:88px;width:58px;height:58px;background:#5f5228;border:1px solid #d3b75f}
+    .action-pad .air{right:88px;bottom:74px;width:58px;height:58px;background:#594132;border:1px solid #d8a77a}
+  }
   .fullscreen-trigger{width:42px;height:42px;padding:0;display:grid;place-items:center;background:#111c2d;border:1px solid #344b62;font-size:19px}
   body.game-active{position:fixed;inset:0;min-height:0;overflow:hidden;display:block}
   .shell.game-active{width:100vw;height:100vh;height:100dvh;max-width:none;padding:8px;display:flex;flex-direction:column;overflow:hidden;background:#080d16}
@@ -82,6 +100,20 @@
   </header>
   <div class="gamebox">
     <canvas id="game" width="1400" height="840" aria-label="Jogo NEXUS Arena"></canvas>
+    <div id="touchControls" class="touch-controls" aria-label="Controles de toque">
+      <div class="dpad">
+        <button class="up" type="button" data-touch-move="up" aria-label="Mover para cima">▲</button>
+        <button class="down" type="button" data-touch-move="down" aria-label="Mover para baixo">▼</button>
+        <button class="left" type="button" data-touch-move="left" aria-label="Mover para esquerda">◀</button>
+        <button class="right" type="button" data-touch-move="right" aria-label="Mover para direita">▶</button>
+      </div>
+      <div class="action-pad">
+        <button class="shoot" type="button" id="touchShoot" aria-label="Atirar">TIRO</button>
+        <button class="reload" type="button" id="touchReload" aria-label="Recarregar">REC</button>
+        <button class="ammo" type="button" id="touchAmmo" aria-label="Abrir caixa de munição">MUNI</button>
+        <button class="air" type="button" id="touchAir" aria-label="Ataque aéreo">AÉREO</button>
+      </div>
+    </div>
     <div class="overlay" id="overlay">
       <div class="panel">
         <figure class="cover-art">
@@ -159,6 +191,7 @@
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 const overlay=document.getElementById('overlay'),startBtn=document.getElementById('start'),shell=document.querySelector('.shell'),fullscreenButton=document.getElementById('fullscreenButton');
 const ui={kills:document.getElementById('kills'),health:document.getElementById('health'),ammo:document.getElementById('ammo')};
+const touchControls=document.getElementById('touchControls');
 const W=canvas.width,H=canvas.height;
 const MAG_SIZE=45,MAX_RESERVE=240;
 const MATCH_TARGET=20;
@@ -172,6 +205,7 @@ try{
  const savedDifficulty=localStorage.getItem('nexusDifficulty');if(savedDifficulty in DIFFICULTIES)difficultyLevel=savedDifficulty;
 }catch{}
 let keys={},mouse={x:W/2,y:H/2,down:false},player,bots,bullets,particles,kills,ammo,reserve,reloadTimer,gameOver,running,last=0,spawnTimer,airCharge,planes,bombs,airstrikeFlash,raidTimer;
+let touchMove={up:false,down:false,left:false,right:false};
 let gameMode='arena',campaignTarget=8,campaignStage=1;
 const supabaseConfig=window.NEXUS_SUPABASE_CONFIG||{};
 let dbClient=null;
@@ -596,7 +630,8 @@ function update(dt){
  if(!running||gameOver)return;
  if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){let need=MAG_SIZE-ammo,take=Math.min(need,reserve);ammo+=take;reserve-=take}}
  player.inv=Math.max(0,player.inv-dt);
- let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+ let dx=((keys[controlBindings.right]||keys.arrowright||touchMove.right)?1:0)-((keys[controlBindings.left]||keys.arrowleft||touchMove.left)?1:0);
+ let dy=((keys[controlBindings.down]||keys.arrowdown||touchMove.down)?1:0)-((keys[controlBindings.up]||keys.arrowup||touchMove.up)?1:0);
  if(dx||dy){let l=Math.hypot(dx,dy);moveEntity(player,dx/l*220*dt,dy/l*220*dt)}
  player.angle=Math.atan2(mouse.y-player.y,mouse.x-player.x);
  if(mouse.down)tryShoot();
@@ -636,10 +671,10 @@ function update(dt){
    }
  }
  // Tecla E chama apoio aéreo quando a barra chega a 100%.
- if(keys.e&&airCharge>=100&&!gameOver&&!hasConnectedPeers()){
+ if((keys[controlBindings.air]||keys.e)&&airCharge>=100&&!gameOver&&!hasConnectedPeers()){
    airCharge=0;const tx=player.x+(Math.random()-.5)*250,ty=player.y+(Math.random()-.5)*180;
   planes.push({x:-90,y:45+Math.random()*110,vx:390,vy:35,targetX:tx,targetY:ty,drop:.2,drops:8});if(hasConnectedPeers())sendNet({type:'airstrike',x:tx,y:45+Math.random()*110,ty:ty});
-   keys.e=false;
+  keys[controlBindings.air]=false;keys.e=false;
  }
  if(!hasConnectedPeers()||net.isHost)for(const b of bots){
    b.flash=Math.max(0,b.flash-dt);
@@ -904,7 +939,7 @@ function advanceCampaign(){
  loadStage(campaignStage-1);
  for(let i=0;i<Math.min(5+campaignStage,9);i++)spawnBot(true);
  burst(player.x,player.y,'#74caff',28);updateUI();
- overlay.style.display='flex';overlay.querySelector('.tag').textContent='CAMPANHA // FASE 0'+campaignStage+' DE 06';
+ touchControls.classList.remove('visible');overlay.style.display='flex';overlay.querySelector('.tag').textContent='CAMPANHA // FASE 0'+campaignStage+' DE 06';
  overlay.querySelector('h1').innerHTML='NOVA <em>OPERAÇÃO</em>';
  overlay.querySelector('p').innerHTML='<b>'+stage.name+'</b><br>Objetivo acumulado: '+campaignTarget+' eliminações. Reforços recebidos: +25 de vida, munição e apoio aéreo carregado.';
  overlay.querySelectorAll('p')[1].textContent='Prepara-te, soldado. Clica em CONTINUAR OPERAÇÃO para avançar.';
@@ -912,7 +947,7 @@ function advanceCampaign(){
  running=false;
 }
 function showVictory(){
- running=true;overlay.style.display='flex';overlay.querySelector('.tag').textContent='MISSÃO CONCLUÍDA';
+ running=true;touchControls.classList.remove('visible');overlay.style.display='flex';overlay.querySelector('.tag').textContent='MISSÃO CONCLUÍDA';
  overlay.querySelector('h1').innerHTML='OPERAÇÃO <em>VITÓRIA</em>';
  overlay.querySelector('p').innerHTML='Objetivo cumprido: <b>'+campaignTarget+' eliminações</b>. O setor foi assegurado.';
  overlay.querySelectorAll('p')[1].textContent='Jogue novamente ou volte ao menu para escolher outro modo.';
@@ -921,14 +956,14 @@ function showVictory(){
  saveMatchResult(true);if(net.isHost&&hasConnectedPeers())sendNet({type:'matchEnd',won:true});
 }
 function showTeamResult(winningTeam){
- running=false;overlay.style.display='flex';overlay.querySelector('.tag').textContent='FIM DE PARTIDA · AZUL '+net.teamScores.blue+' × '+net.teamScores.red+' VERMELHO';
+ running=false;touchControls.classList.remove('visible');overlay.style.display='flex';overlay.querySelector('.tag').textContent='FIM DE PARTIDA · AZUL '+net.teamScores.blue+' × '+net.teamScores.red+' VERMELHO';
  const won=net.team===winningTeam;
  overlay.querySelector('h1').innerHTML=won?'TEU TIME <em>VENCEU</em>':'TEU TIME <em>PERDEU</em>';
  overlay.querySelector('p').textContent=won?'Vitória! O teu grupo chegou primeiro à meta de eliminações.':'O outro grupo chegou primeiro à meta de eliminações. Tenta novamente!';
  overlay.querySelectorAll('p')[1].textContent='O líder pode iniciar uma revanche para os jogadores conectados.';
  startBtn.textContent='JOGAR NOVAMENTE';startBtn.disabled=false;saveMatchResult(won);
 }
-function showEnd(notifyNetwork=true){overlay.style.display='flex';overlay.querySelector('.tag').textContent='MISSÃO ENCERRADA';overlay.querySelector('h1').innerHTML='FIM DE <em>JOGO</em>';overlay.querySelector('p').innerHTML=`Tu conseguiu <b>${kills}</b> eliminações. Bora tentar de novo?`;overlay.querySelectorAll('p')[1].textContent='Pressiona ENTER ou clica abaixo para reiniciar.';startBtn.textContent='JOGAR NOVAMENTE';startBtn.disabled=false;saveMatchResult(false);if(notifyNetwork&&net.isHost&&hasConnectedPeers())sendNet({type:'matchEnd',won:false});if(hasConnectedPeers()&&!net.isHost)setAwaitingLeader()}
+function showEnd(notifyNetwork=true){touchControls.classList.remove('visible');overlay.style.display='flex';overlay.querySelector('.tag').textContent='MISSÃO ENCERRADA';overlay.querySelector('h1').innerHTML='FIM DE <em>JOGO</em>';overlay.querySelector('p').innerHTML=`Tu conseguiu <b>${kills}</b> eliminações. Bora tentar de novo?`;overlay.querySelectorAll('p')[1].textContent='Pressiona ENTER ou clica abaixo para reiniciar.';startBtn.textContent='JOGAR NOVAMENTE';startBtn.disabled=false;saveMatchResult(false);if(notifyNetwork&&net.isHost&&hasConnectedPeers())sendNet({type:'matchEnd',won:false});if(hasConnectedPeers()&&!net.isHost)setAwaitingLeader()}
 function start(mode='arena',fromNetwork=false){
  const online=hasConnectedPeers();
  if(mode==='arena'&&online&&!net.isHost&&!fromNetwork){statusNet('Aguardando o líder iniciar a partida.');setAwaitingLeader();return}
@@ -952,7 +987,7 @@ function start(mode='arena',fromNetwork=false){
    overlay.querySelector('h1').innerHTML='OPERAÇÃO <em>FRONTLINE</em>';
    overlay.querySelector('p').innerHTML='FASE 1: PRAIA DE DESEMBARQUE. Avança pelas trincheiras, protege tua tropa e elimina os soldados inimigos.';
  }
- running=true;overlay.style.display='none';last=performance.now();requestAnimationFrame(loop)
+ running=true;touchControls.classList.add('visible');overlay.style.display='none';last=performance.now();requestAnimationFrame(loop)
 }
 async function startCampaign(){
  if(net.channel){closeNetworkSession();roomShare.style.display='none';statusNet('Campanha offline.')}
@@ -991,7 +1026,71 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('mousedown',e=>{if(e.button===0){mouse.down=true; tryShoot();}});
 canvas.addEventListener('mouseup',e=>{if(e.button===0)mouse.down=false});
 window.addEventListener('mouseup',()=>mouse.down=false);
-startBtn.addEventListener('click',()=>{enterFullscreen();if(gameMode==='campaign'&&campaignStage>1&&!gameOver&&overlay.style.display==='flex'){overlay.style.display='none';running=true;last=performance.now();requestAnimationFrame(loop)}else start(gameMode)});
+function updateTouchAim(clientX,clientY){
+ const rect=canvas.getBoundingClientRect();
+ mouse.x=(clientX-rect.left)*W/rect.width;
+ mouse.y=(clientY-rect.top)*H/rect.height;
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'){
+  e.preventDefault();
+  updateTouchAim(e.clientX,e.clientY);
+  mouse.down=true;
+  tryShoot();
+  canvas.setPointerCapture(e.pointerId);
+ }
+});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&mouse.down)updateTouchAim(e.clientX,e.clientY)});
+canvas.addEventListener('pointerup',e=>{if(e.pointerType==='touch')mouse.down=false});
+canvas.addEventListener('pointercancel',()=>{mouse.down=false});
+for(const button of touchControls.querySelectorAll('[data-touch-move]')){
+ const action=button.dataset.touchMove;
+ const release=()=>{touchMove[action]=false;button.classList.remove('active')};
+ button.addEventListener('pointerdown',e=>{
+  e.preventDefault();button.setPointerCapture(e.pointerId);
+  touchMove[action]=true;button.classList.add('active');
+ });
+ button.addEventListener('pointerup',release);
+ button.addEventListener('pointercancel',release);
+ button.addEventListener('lostpointercapture',release);
+}
+document.getElementById('touchShoot').addEventListener('pointerdown',e=>{
+ e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);
+ mouse.down=true;
+ if(running&&!gameOver){
+  let target=null,targetDistance=Infinity;
+  for(const bot of bots){
+   const distance=Math.hypot(bot.x-player.x,bot.y-player.y);
+   if(distance<targetDistance){target=bot;targetDistance=distance}
+  }
+  if(hasConnectedPeers())for(const remote of Object.values(net.remote)){const distance=Math.hypot(remote.x-player.x,remote.y-player.y);if(remote.team!==net.team&&distance<targetDistance){target=remote;targetDistance=distance}}
+  if(target){mouse.x=target.x;mouse.y=target.y}
+  tryShoot();
+ }
+ e.currentTarget.classList.add('active');
+});
+document.getElementById('touchShoot').addEventListener('pointerup',e=>{mouse.down=false;e.currentTarget.classList.remove('active')});
+document.getElementById('touchShoot').addEventListener('pointercancel',e=>{mouse.down=false;e.currentTarget.classList.remove('active')});
+document.getElementById('touchReload').addEventListener('pointerdown',e=>{
+ e.preventDefault();e.currentTarget.classList.add('active');
+ if(reloadTimer<=0&&ammo<MAG_SIZE&&reserve>0)reloadTimer=1.1;
+});
+document.getElementById('touchReload').addEventListener('pointerup',e=>e.currentTarget.classList.remove('active'));
+document.getElementById('touchReload').addEventListener('pointercancel',e=>e.currentTarget.classList.remove('active'));
+document.getElementById('touchAmmo').addEventListener('pointerdown',e=>{e.preventDefault();e.currentTarget.classList.add('active');openAmmoCrate()});
+document.getElementById('touchAmmo').addEventListener('pointerup',e=>e.currentTarget.classList.remove('active'));
+document.getElementById('touchAmmo').addEventListener('pointercancel',e=>e.currentTarget.classList.remove('active'));
+document.getElementById('touchAir').addEventListener('pointerdown',e=>{
+ e.preventDefault();e.currentTarget.classList.add('active');
+ if(running&&!gameOver&&airCharge>=100&&!hasConnectedPeers()){
+  airCharge=0;
+  const tx=player.x+(Math.random()-.5)*250,ty=player.y+(Math.random()-.5)*180;
+  planes.push({x:-90,y:45+Math.random()*110,vx:390,vy:35,targetX:tx,targetY:ty,drop:.2,drops:8});
+ }
+});
+document.getElementById('touchAir').addEventListener('pointerup',e=>e.currentTarget.classList.remove('active'));
+document.getElementById('touchAir').addEventListener('pointercancel',e=>e.currentTarget.classList.remove('active'));
+startBtn.addEventListener('click',()=>{enterFullscreen();if(gameMode==='campaign'&&campaignStage>1&&!gameOver&&overlay.style.display==='flex'){overlay.style.display='none';touchControls.classList.add('visible');running=true;last=performance.now();requestAnimationFrame(loop)}else start(gameMode)});
 initializePlayer();initializeSettings();reset();draw();
 })();
 </script>
